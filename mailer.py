@@ -1,21 +1,21 @@
 """
 mailer.py - sends the emails used by Campus Commerce.
 
-Supports two sending backends (checked in order):
-1. Resend HTTPS API (recommended on Render where SMTP ports are blocked):
+Supports:
+1. Resend HTTPS API (for Render where outbound SMTP ports are blocked):
        RESEND_API_KEY   your Resend API key (re_...)
-       MAIL_FROM        verified sender address (e.g. onboarding@resend.dev
-                        or noreply@yourdomain.com)
+       MAIL_FROM        verified sender or onboarding@resend.dev
 
-2. SMTP over STARTTLS (great for local development):
+2. SMTP over STARTTLS (for local development):
        SMTP_HOST        default: smtp.gmail.com
        SMTP_PORT        default: 587  (STARTTLS)
-       SMTP_USER        the sending account, e.g. campuscommerce.cvsu@gmail.com
-       SMTP_PASSWORD    its app password
+       SMTP_USER        sending email account
+       SMTP_PASSWORD    app password
        MAIL_FROM        optional "From" address (defaults to SMTP_USER)
 
-If neither is configured, the app runs in console mode: the email is printed
-in the terminal/logs instead of being sent.
+3. Console fallback:
+       Prints the email (including verification links) to logs/terminal if
+       neither transport is configured or if sending fails during testing.
 """
 
 import json
@@ -28,9 +28,21 @@ from email.message import EmailMessage
 SMTP_TIMEOUT_SECONDS = 10
 HTTP_TIMEOUT_SECONDS = 10
 
-_has_resend = bool(os.environ.get("RESEND_API_KEY"))
-_has_smtp = bool(os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASSWORD"))
+_has_resend = bool(os.environ.get("RESEND_API_KEY", "").strip())
+_has_smtp = bool(
+    os.environ.get("SMTP_USER", "").strip() and os.environ.get("SMTP_PASSWORD", "").strip()
+)
 print(f"[MAILER] Resend configured: {_has_resend} | SMTP configured: {_has_smtp}")
+
+
+def _print_console_email(to_address, subject, body, note="console mode"):
+    print("\n" + "=" * 60)
+    print(f"[EMAIL - {note}]")
+    print(f"To:      {to_address}")
+    print(f"Subject: {subject}")
+    print("-" * 60)
+    print(body)
+    print("=" * 60 + "\n")
 
 
 def _send_via_resend(api_key, sender, to_address, subject, body):
@@ -50,8 +62,23 @@ def _send_via_resend(api_key, sender, to_address, subject, body):
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_SECONDS) as resp:
-        return 200 <= resp.status < 300
+    try:
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_SECONDS) as resp:
+            return 200 <= resp.status < 300
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", errors="replace")
+        print(f"[EMAIL ERROR] Resend HTTP {err.code} for {to_address}: {detail}")
+        _print_console_email(
+            to_address,
+            subject,
+            body,
+            note=f"fallback after Resend HTTP {err.code}",
+        )
+        return False
+    except (urllib.error.URLError, TimeoutError, ValueError) as error:
+        print(f"[EMAIL ERROR] Could not send via Resend to {to_address}: {error}")
+        _print_console_email(to_address, subject, body, note="fallback after Resend error")
+        return False
 
 
 def send_email(to_address, subject, body):
@@ -66,23 +93,13 @@ def send_email(to_address, subject, body):
             or (smtp_user if smtp_user and not smtp_user.lower().endswith("@gmail.com") else "")
             or "onboarding@resend.dev"
         )
-        try:
-            return _send_via_resend(resend_api_key, sender, to_address, subject, body)
-        except (urllib.error.URLError, TimeoutError, ValueError) as error:
-            print(f"[EMAIL ERROR] Could not send via Resend to {to_address}: {error}")
-            return False
+        return _send_via_resend(resend_api_key, sender, to_address, subject, body)
 
     sender = os.environ.get("MAIL_FROM", "").strip() or smtp_user or "campus-commerce@localhost"
 
-    # Console mode (no email transport configured)
+    # Console mode (no SMTP credentials configured)
     if not smtp_user or not smtp_password:
-        print("\n" + "=" * 60)
-        print("[EMAIL - console mode, no mail transport is configured]")
-        print(f"To:      {to_address}")
-        print(f"Subject: {subject}")
-        print("-" * 60)
-        print(body)
-        print("=" * 60 + "\n")
+        _print_console_email(to_address, subject, body, note="SMTP is not configured")
         return True
 
     message = EmailMessage()
@@ -104,6 +121,7 @@ def send_email(to_address, subject, body):
 
     except (smtplib.SMTPException, OSError, ValueError) as error:
         print(f"[EMAIL ERROR] Could not send to {to_address}: {error}")
+        _print_console_email(to_address, subject, body, note="fallback after SMTP error")
         return False
 
 
