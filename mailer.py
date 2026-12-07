@@ -2,20 +2,20 @@
 mailer.py - sends the emails used by Campus Commerce.
 
 Supports:
-1. Resend HTTPS API (for Render where outbound SMTP ports are blocked):
-       RESEND_API_KEY   your Resend API key (re_...)
-       MAIL_FROM        verified sender or onboarding@resend.dev
+1. Brevo HTTPS API (recommended on Render without a custom domain):
+       BREVO_API_KEY    your Brevo v3 API key (xkeysib-...)
+       MAIL_FROM        single sender email verified in Brevo
 
-2. SMTP over STARTTLS (for local development):
+2. Resend HTTPS API (if you verify a custom domain in Resend):
+       RESEND_API_KEY   your Resend API key (re_...)
+       MAIL_FROM        verified domain sender address
+
+3. SMTP over STARTTLS (for local development):
        SMTP_HOST        default: smtp.gmail.com
-       SMTP_PORT        default: 587  (STARTTLS)
+       SMTP_PORT        default: 587
        SMTP_USER        sending email account
        SMTP_PASSWORD    app password
        MAIL_FROM        optional "From" address (defaults to SMTP_USER)
-
-3. Console fallback:
-       Prints the email (including verification links) to logs/terminal if
-       neither transport is configured or if sending fails during testing.
 """
 
 import json
@@ -28,11 +28,15 @@ from email.message import EmailMessage
 SMTP_TIMEOUT_SECONDS = 10
 HTTP_TIMEOUT_SECONDS = 10
 
+_has_brevo = bool(os.environ.get("BREVO_API_KEY", "").strip())
 _has_resend = bool(os.environ.get("RESEND_API_KEY", "").strip())
 _has_smtp = bool(
     os.environ.get("SMTP_USER", "").strip() and os.environ.get("SMTP_PASSWORD", "").strip()
 )
-print(f"[MAILER] Resend configured: {_has_resend} | SMTP configured: {_has_smtp}")
+print(
+    f"[MAILER] Brevo configured: {_has_brevo} | "
+    f"Resend configured: {_has_resend} | SMTP configured: {_has_smtp}"
+)
 
 
 def _print_console_email(to_address, subject, body, note="console mode"):
@@ -43,6 +47,38 @@ def _print_console_email(to_address, subject, body, note="console mode"):
     print("-" * 60)
     print(body)
     print("=" * 60 + "\n")
+
+
+def _send_via_brevo(api_key, sender, to_address, subject, body):
+    payload = {
+        "sender": {"name": "Campus Commerce", "email": sender},
+        "to": [{"email": to_address}],
+        "subject": " ".join(subject.split()),
+        "textContent": body,
+    }
+    req = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "api-key": api_key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "Campus-Commerce/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_SECONDS) as resp:
+            return 200 <= resp.status < 300
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", errors="replace")
+        print(f"[EMAIL ERROR] Brevo HTTP {err.code} for {to_address}: {detail}")
+        _print_console_email(to_address, subject, body, note=f"fallback after Brevo HTTP {err.code}")
+        return False
+    except (urllib.error.URLError, TimeoutError, ValueError) as error:
+        print(f"[EMAIL ERROR] Could not send via Brevo to {to_address}: {error}")
+        _print_console_email(to_address, subject, body, note="fallback after Brevo error")
+        return False
 
 
 def _send_via_resend(api_key, sender, to_address, subject, body):
@@ -68,12 +104,7 @@ def _send_via_resend(api_key, sender, to_address, subject, body):
     except urllib.error.HTTPError as err:
         detail = err.read().decode("utf-8", errors="replace")
         print(f"[EMAIL ERROR] Resend HTTP {err.code} for {to_address}: {detail}")
-        _print_console_email(
-            to_address,
-            subject,
-            body,
-            note=f"fallback after Resend HTTP {err.code}",
-        )
+        _print_console_email(to_address, subject, body, note=f"fallback after Resend HTTP {err.code}")
         return False
     except (urllib.error.URLError, TimeoutError, ValueError) as error:
         print(f"[EMAIL ERROR] Could not send via Resend to {to_address}: {error}")
@@ -83,21 +114,30 @@ def _send_via_resend(api_key, sender, to_address, subject, body):
 
 def send_email(to_address, subject, body):
     """Send a plain-text email. Returns True on success, False on failure."""
+    brevo_api_key = os.environ.get("BREVO_API_KEY", "").strip()
     resend_api_key = os.environ.get("RESEND_API_KEY", "").strip()
     smtp_user = os.environ.get("SMTP_USER", "").strip()
     smtp_password = os.environ.get("SMTP_PASSWORD", "").strip()
+    mail_from = os.environ.get("MAIL_FROM", "").strip()
+
+    if brevo_api_key:
+        sender = mail_from or smtp_user
+        if not sender:
+            print("[EMAIL ERROR] MAIL_FROM (verified Brevo sender) is not set.")
+            _print_console_email(to_address, subject, body, note="missing MAIL_FROM for Brevo")
+            return False
+        return _send_via_brevo(brevo_api_key, sender, to_address, subject, body)
 
     if resend_api_key:
         sender = (
-            os.environ.get("MAIL_FROM", "").strip()
+            mail_from
             or (smtp_user if smtp_user and not smtp_user.lower().endswith("@gmail.com") else "")
             or "onboarding@resend.dev"
         )
         return _send_via_resend(resend_api_key, sender, to_address, subject, body)
 
-    sender = os.environ.get("MAIL_FROM", "").strip() or smtp_user or "campus-commerce@localhost"
+    sender = mail_from or smtp_user or "campus-commerce@localhost"
 
-    # Console mode (no SMTP credentials configured)
     if not smtp_user or not smtp_password:
         _print_console_email(to_address, subject, body, note="SMTP is not configured")
         return True
@@ -105,7 +145,7 @@ def send_email(to_address, subject, body):
     message = EmailMessage()
     message["From"] = f"Campus Commerce <{sender}>"
     message["To"] = to_address
-    message["Subject"] = " ".join(subject.split())  # single line only
+    message["Subject"] = " ".join(subject.split())
     message.set_content(body)
 
     try:
