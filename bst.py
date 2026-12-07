@@ -1,5 +1,5 @@
 
-from queue import InquiryQueue
+from inquiry_queue import InquiryQueue
 
 
 class Node:
