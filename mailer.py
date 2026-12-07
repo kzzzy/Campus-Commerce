@@ -1,37 +1,83 @@
 """
 mailer.py - sends the emails used by Campus Commerce.
 
-SMTP settings come from environment variables (nothing secret is stored in
-the code):
+Supports two sending backends (checked in order):
+1. Resend HTTPS API (recommended on Render where SMTP ports are blocked):
+       RESEND_API_KEY   your Resend API key (re_...)
+       MAIL_FROM        verified sender address (e.g. onboarding@resend.dev
+                        or noreply@yourdomain.com)
 
-    SMTP_HOST      default: smtp.gmail.com
-    SMTP_PORT      default: 587  (STARTTLS)
-    SMTP_USER      the sending account, e.g. campuscommerce.cvsu@gmail.com
-    SMTP_PASSWORD  its app password
-    MAIL_FROM      optional "From" address (defaults to SMTP_USER)
+2. SMTP over STARTTLS (great for local development):
+       SMTP_HOST        default: smtp.gmail.com
+       SMTP_PORT        default: 587  (STARTTLS)
+       SMTP_USER        the sending account, e.g. campuscommerce.cvsu@gmail.com
+       SMTP_PASSWORD    its app password
+       MAIL_FROM        optional "From" address (defaults to SMTP_USER)
 
-If SMTP_USER / SMTP_PASSWORD are not set, the app runs in console mode: the
-email is printed in the terminal instead of being sent. This lets the whole
-flow be tested and demoed without any email account.
+If neither is configured, the app runs in console mode: the email is printed
+in the terminal/logs instead of being sent.
 """
 
+import json
 import os
 import smtplib
+import urllib.error
+import urllib.request
 from email.message import EmailMessage
 
 SMTP_TIMEOUT_SECONDS = 10
-print("[MAILER] SMTP configured:", bool(os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASSWORD")))
+HTTP_TIMEOUT_SECONDS = 10
+
+_has_resend = bool(os.environ.get("RESEND_API_KEY"))
+_has_smtp = bool(os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASSWORD"))
+print(f"[MAILER] Resend configured: {_has_resend} | SMTP configured: {_has_smtp}")
+
+
+def _send_via_resend(api_key, sender, to_address, subject, body):
+    payload = {
+        "from": f"Campus Commerce <{sender}>",
+        "to": [to_address],
+        "subject": " ".join(subject.split()),
+        "text": body,
+    }
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "Campus-Commerce/1.0",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_SECONDS) as resp:
+        return 200 <= resp.status < 300
+
 
 def send_email(to_address, subject, body):
     """Send a plain-text email. Returns True on success, False on failure."""
-    smtp_user = os.environ.get("SMTP_USER", "")
-    smtp_password = os.environ.get("SMTP_PASSWORD", "")
-    sender = os.environ.get("MAIL_FROM") or smtp_user or "campus-commerce@localhost"
+    resend_api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    smtp_user = os.environ.get("SMTP_USER", "").strip()
+    smtp_password = os.environ.get("SMTP_PASSWORD", "").strip()
 
-    # Console mode (no SMTP credentials configured)
+    if resend_api_key:
+        sender = (
+            os.environ.get("MAIL_FROM", "").strip()
+            or (smtp_user if smtp_user and not smtp_user.lower().endswith("@gmail.com") else "")
+            or "onboarding@resend.dev"
+        )
+        try:
+            return _send_via_resend(resend_api_key, sender, to_address, subject, body)
+        except (urllib.error.URLError, TimeoutError, ValueError) as error:
+            print(f"[EMAIL ERROR] Could not send via Resend to {to_address}: {error}")
+            return False
+
+    sender = os.environ.get("MAIL_FROM", "").strip() or smtp_user or "campus-commerce@localhost"
+
+    # Console mode (no email transport configured)
     if not smtp_user or not smtp_password:
         print("\n" + "=" * 60)
-        print("[EMAIL - console mode, SMTP is not configured]")
+        print("[EMAIL - console mode, no mail transport is configured]")
         print(f"To:      {to_address}")
         print(f"Subject: {subject}")
         print("-" * 60)
