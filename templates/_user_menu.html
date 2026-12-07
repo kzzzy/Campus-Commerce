@@ -1,0 +1,4 @@
+<span class="nav-user">{{ current_user.full_name }}</span>
+<form method="POST" action="{{ url_for('logout') }}" class="logout-form">
+    <button type="submit" class="logout-button">Logout</button>
+</form>

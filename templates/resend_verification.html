@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Resend Verification | Campus Commerce</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+    <header class="navbar">
+        <div class="logo">Campus<span>Commerce</span></div>
+
+        <nav>
+            <a href="{{ url_for('login') }}">Log In</a>
+        </nav>
+    </header>
+
+    <section class="sell-section">
+
+        <div class="sell-container">
+
+            <h1>Resend Verification Email</h1>
+
+            <p class="form-description">
+                Enter the CvSU email you signed up with and we will send a
+                new verification link.
+            </p>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="flash-message {{ category }}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <form method="POST" action="{{ url_for('resend_verification') }}">
+
+                <label for="email">CvSU Email</label>
+                <input type="email"
+                       id="email"
+                       name="email"
+                       placeholder="name@cvsu.edu.ph"
+                       value="{{ email }}"
+                       required>
+
+                <button type="submit" class="submit-button">
+                    Send Verification Link
+                </button>
+
+            </form>
+
+            <p class="auth-links">
+                <a href="{{ url_for('login') }}">Back to log in</a>
+            </p>
+
+        </div>
+
+    </section>
+
+</body>
+</html>
