@@ -11,7 +11,7 @@ import uuid
 
 from bst import BinarySearchTree
 
-from queue import InquiryQueue
+from inquiry_queue import InquiryQueue
 
 from users import (UserStore, normalize_email, is_cvsu_email,
                    ALLOWED_EMAIL_DOMAIN, MIN_PASSWORD_LENGTH)
