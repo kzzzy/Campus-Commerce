@@ -15,7 +15,7 @@ from inquiry_queue import InquiryQueue
 
 from users import (UserStore, normalize_email, is_cvsu_email,
                    ALLOWED_EMAIL_DOMAIN, MIN_PASSWORD_LENGTH)
-from mailer import send_verification_email, send_inquiry_processed_email
+from mailer import send_verification_email, send_inquiry_processed_email, send_new_inquiry_email
 
 app = Flask(__name__)
 
@@ -535,12 +535,33 @@ def express_interest(item_id):
             current_user()["email"]
         )
 
+      buyer_email = current_user()["email"]
         save_data()
 
-        flash("Your interest has been submitted successfully!", "success")
+        if product.seller_email:
+            if send_new_inquiry_email(
+                product.seller_email,
+                product.seller_name,
+                buyer_name,
+                buyer_contact,
+                buyer_email,
+                product,
+            ):
+                flash(
+                    "Your interest has been submitted and the seller has been notified!",
+                    "success",
+                )
+            else:
+                flash(
+                    "Your interest has been submitted! (Seller email notification could not be delivered.)",
+                    "success",
+                )
+        else:
+            flash("Your interest has been submitted successfully!", "success")
+
         return redirect(url_for("home"))
 
-    return render_template("interest.html", product=product)
+  
 
 @app.route("/dashboard")
 def seller_dashboard():
