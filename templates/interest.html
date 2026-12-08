@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -13,15 +12,7 @@
 
 <body>
 
-    <header class="navbar">
-        <div class="logo">Campus<span>Commerce</span></div>
-
-        <nav>
-            <a href="/">Home</a>
-            <a href="/#products">Browse Products</a>
-            {% include "_user_menu.html" %}
-        </nav>
-    </header>
+    {% include "_navbar.html" %}
 
     <section class="sell-section">
 
@@ -37,17 +28,15 @@
             <h2>Product Information</h2>
 
             <p><strong>Item ID:</strong> {{ product.item_id }}</p>
-
             <p><strong>Product:</strong> {{ product.product_name }}</p>
-
-            <p><strong>Price:</strong> ₱{{ "%.2f"|format(product.price) }}</p>
+            <p><strong>Price:</strong> ₱{{ '{:,.2f}'.format(product.price) }}</p>
 
             <form method="POST"
                   action="{{ url_for('express_interest', item_id=product.item_id) }}">
 
                 <h2>Buyer Information</h2>
 
-                <label for="buyer_name">Your Name</label>
+                <label for="buyer_name">Your Name <span class="req">*</span></label>
                 <input type="text"
                        id="buyer_name"
                        name="buyer_name"
@@ -55,7 +44,7 @@
                        value="{{ current_user.full_name }}"
                        required>
 
-                <label for="buyer_contact">Your Contact Information</label>
+                <label for="buyer_contact">Your Contact Information <span class="req">*</span></label>
                 <input type="text"
                        id="buyer_contact"
                        name="buyer_contact"
@@ -67,9 +56,10 @@
                     processes your inquiry.
                 </p>
 
-                <button type="submit" class="submit-button">
-                    Submit Interest
-                </button>
+                <div class="form-actions">
+                    <a href="/#products" class="cancel-button">Cancel</a>
+                    <button type="submit" class="submit-button">Submit Interest</button>
+                </div>
 
             </form>
 
