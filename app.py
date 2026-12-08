@@ -535,8 +535,8 @@ def express_interest(item_id):
             current_user()["email"]
         )
 
-        buyer_email = current_user()["email"]
-        save_data()
+            buyer_email = current_user()["email"]
+            save_data()
 
         if product.seller_email:
             if send_new_inquiry_email(
