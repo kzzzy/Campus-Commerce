@@ -194,3 +194,23 @@ def send_inquiry_processed_email(to_address, buyer_name, product):
         "- Campus Commerce"
     )
     return send_email(to_address, subject, body)
+
+
+def send_new_inquiry_email(seller_email, seller_name, buyer_name, buyer_contact, buyer_email, product):
+    """Notify a seller that a buyer expressed interest in their listing."""
+    if not seller_email:
+        return False
+
+    subject = f"New buyer inquiry for {product.product_name} ({product.item_id})"
+    body = (
+        f"Hi {seller_name},\n\n"
+        f"A buyer expressed interest in your listing on Campus Commerce.\n\n"
+        f"Product:      {product.product_name} (Item ID: {product.item_id})\n"
+        f"Price:        ₱{product.price:,.2f}\n"
+        f"Buyer Name:   {buyer_name}\n"
+        f"Buyer Email:  {buyer_email}\n"
+        f"Buyer Contact:{buyer_contact}\n\n"
+        "Log in to your seller dashboard to review and process this inquiry.\n\n"
+        "- Campus Commerce"
+    )
+    return send_email(seller_email, subject, body)
