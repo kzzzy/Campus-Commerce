@@ -1,14 +1,11 @@
-
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Express Interest | Campus Commerce</title>
-
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 
 <body>
@@ -16,35 +13,42 @@
     <header class="navbar">
         <div class="logo">Campus<span>Commerce</span></div>
 
-        <nav>
+        <nav class="nav-links">
             <a href="/">Home</a>
             <a href="/#products">Browse Products</a>
+            <a href="/sell">Sell an Item</a>
+            <a href="/dashboard">Seller Dashboard</a>
             {% include "_user_menu.html" %}
         </nav>
     </header>
 
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-wrapper">
+                {% for category, message in messages %}
+                    <div class="flash-message {{ category }}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
+
     <section class="sell-section">
-
         <div class="sell-container">
-
             <h1>Express Your Interest</h1>
-
             <p class="form-description">
-                Submit your information to let the seller know
-                that you are interested in this product.
+                Submit your information to let the seller know that you are interested in this product.
             </p>
 
             <h2>Product Information</h2>
+            <div class="info-summary-box">
+                <p><strong>Item ID:</strong> {{ product.item_id }}</p>
+                <p><strong>Product:</strong> {{ product.product_name }}</p>
+                <p><strong>Price:</strong> ₱{{ "%.2f"|format(product.price) }}</p>
+            </div>
 
-            <p><strong>Item ID:</strong> {{ product.item_id }}</p>
-
-            <p><strong>Product:</strong> {{ product.product_name }}</p>
-
-            <p><strong>Price:</strong> ₱{{ "%.2f"|format(product.price) }}</p>
-
-            <form method="POST"
-                  action="{{ url_for('express_interest', item_id=product.item_id) }}">
-
+            <form method="POST" action="{{ url_for('express_interest', item_id=product.item_id) }}">
                 <h2>Buyer Information</h2>
 
                 <label for="buyer_name">Your Name</label>
@@ -63,19 +67,14 @@
                        required>
 
                 <p class="form-hint">
-                    We will email {{ current_user.email }} once the seller
-                    processes your inquiry.
+                    We will email {{ current_user.email }} once the seller processes your inquiry.
                 </p>
 
-                <button type="submit" class="submit-button">
-                    Submit Interest
-                </button>
-
+                <button type="submit" class="submit-button">Submit Interest</button>
             </form>
-
         </div>
-
     </section>
 
 </body>
+
 </html>
