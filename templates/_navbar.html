@@ -1,0 +1,25 @@
+<header class="navbar">
+    <a href="/" class="logo">Campus<span>Commerce</span></a>
+
+    <button type="button" class="nav-toggle" id="nav-toggle"
+            aria-label="Toggle menu" aria-expanded="false" aria-controls="main-nav">☰</button>
+
+    <nav id="main-nav">
+        <a href="/" class="{{ 'active' if request.path == '/' }}">Home</a>
+        <a href="/#products">Browse Products</a>
+        <a href="/sell" class="{{ 'active' if request.path.startswith('/sell') }}">Sell an Item</a>
+        <a href="/dashboard" class="{{ 'active' if request.path.startswith('/dashboard') }}">Seller Dashboard</a>
+        {% include "_user_menu.html" %}
+    </nav>
+</header>
+
+<script>
+    (function () {
+        var toggle = document.getElementById("nav-toggle");
+        var nav = document.getElementById("main-nav");
+        toggle.addEventListener("click", function () {
+            var open = nav.classList.toggle("open");
+            toggle.setAttribute("aria-expanded", open);
+        });
+    })();
+</script>
