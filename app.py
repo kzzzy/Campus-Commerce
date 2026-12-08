@@ -76,6 +76,8 @@ def allowed_file(filename):
 
 
 def _get_users_dict():
+    if hasattr(users, "_users") and isinstance(users._users, dict):
+        return users._users
     if hasattr(users, "users") and isinstance(users.users, dict):
         return users.users
     if hasattr(users, "to_dict") and callable(users.to_dict):
@@ -88,7 +90,12 @@ def _get_users_dict():
 def sync_users_to_db():
     users_dict = _get_users_dict()
     if users_dict is not None:
-        replace_users(users_dict)
+        if hasattr(users, "_lock"):
+            with users._lock:
+                snapshot = dict(users_dict)
+        else:
+            snapshot = dict(users_dict)
+        replace_users(snapshot)
 
 
 # Create the product BST
@@ -138,7 +145,11 @@ def load_data():
     if db_users:
         users_dict = _get_users_dict()
         if users_dict is not None:
-            users_dict.update(db_users)
+            if hasattr(users, "_lock"):
+                with users._lock:
+                    users_dict.update(db_users)
+            else:
+                users_dict.update(db_users)
 
     db_products = fetch_products()
     if db_products:
@@ -684,36 +695,4 @@ def mark_sold(item_id):
         return redirect(url_for("seller_dashboard"))
 
     if not owns_listing(product, current_user()):
-        flash("You can only manage your own listings.", "error")
-        return redirect(url_for("seller_dashboard"))
-
-    if product.status == "Sold":
-        flash("This product is already marked as sold.", "error")
-    else:
-        product.status = "Sold"
-        save_data()
-        flash(f"{product.product_name} has been marked as sold!", "success")
-
-    return redirect(url_for("seller_dashboard"))
-
-
-@app.route("/delete/<item_id>", methods=["POST"])
-def delete_product(item_id):
-    item_id = item_id.upper()
-
-    product = products.search(item_id)
-
-    if product is None:
-        flash("Product not found.", "error")
-    elif not owns_listing(product, current_user()):
-        flash("You can only manage your own listings.", "error")
-    else:
-        products.delete(item_id)
-        save_data()
-        flash("Product successfully deleted!", "success")
-
-    return redirect(url_for("seller_dashboard"))
-
-
-if __name__ == "__main__":
-    app.run(debug=True, use_reloader=False)
+        flash("You can only manage your own listings.", "
