@@ -528,7 +528,6 @@ def express_interest(item_id):
             return redirect(url_for("express_interest", item_id=item_id))
 
         # Add the buyer inquiry to this product's queue
-        # Add the buyer inquiry to this product's queue
         product.inquiries.enqueue(
             item_id,
             buyer_name,
@@ -538,7 +537,7 @@ def express_interest(item_id):
 
         buyer_email = current_user()["email"]
         save_data()
-      
+
         if product.seller_email:
             if send_new_inquiry_email(
                 product.seller_email,
@@ -562,7 +561,7 @@ def express_interest(item_id):
 
         return redirect(url_for("home"))
 
-  
+    return render_template("interest.html", product=product, user=current_user())
 
 @app.route("/dashboard")
 def seller_dashboard():
