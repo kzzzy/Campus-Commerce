@@ -12,27 +12,10 @@
 
 <body>
 
-    <!-- NAVIGATION BAR -->
-    <header class="navbar">
-
-        <div class="logo">
-            Campus<span>Commerce</span>
-        </div>
-
-        <nav>
-            <a href="/">Home</a>
-            <a href="#products">Browse Products</a>
-            <a href="/sell">Sell an Item</a>
-            <a href="/dashboard">Seller Dashboard</a>
-            {% include "_user_menu.html" %}
-        </nav>
-
-    </header>
-
+    {% include "_navbar.html" %}
 
     <!-- HERO SECTION -->
     <section class="hero">
-
         <h1>
             Find What You Need.<br>
             Sell What You Don't.
@@ -44,15 +27,9 @@
         </p>
 
         <div class="hero-buttons">
-            <a href="#products" class="browse-button">
-                Browse Products
-            </a>
-
-            <a href="/sell" class="sell-button">
-                Sell an Item
-            </a>
+            <a href="#products" class="browse-button">Browse Products</a>
+            <a href="/sell" class="sell-button">Sell an Item</a>
         </div>
-
     </section>
 
 
@@ -62,7 +39,7 @@
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
-                    <div class="flash-message {{ category }}">
+                    <div class="flash-message {{ category }}" role="status">
                         {{ message }}
                     </div>
                 {% endfor %}
@@ -70,141 +47,134 @@
         {% endwith %}
 
         <h2>Explore Campus Listings</h2>
-
         <p>Discover items available within your campus.</p>
 
-        <!-- PRODUCT SEARCH BAR -->
+        <!-- SEARCH + FILTERS -->
         <div class="search-container">
+            <input type="text"
+                   id="product-search"
+                   placeholder="Search by Item ID or product name..."
+                   aria-label="Search products">
+            <button type="button" id="search-button">Search</button>
+        </div>
 
-            <input
-                type="text"
-                id="product-search"
-                placeholder="Search by Item ID or product name..."
-            >
+        <div class="filter-row">
+            <label class="check">
+                <input type="checkbox" id="available-only"> Available only
+            </label>
 
-            <button type="button" id="search-button">
-                Search
-            </button>
-
+            <label class="sort">
+                Sort by
+                <select id="sort-select">
+                    <option value="default">Newest first</option>
+                    <option value="price-asc">Price: low to high</option>
+                    <option value="price-desc">Price: high to low</option>
+                </select>
+            </label>
         </div>
 
         <!-- PRODUCT LISTINGS -->
         <div id="product-list" class="product-grid">
 
-            {% if products %}
+            {% for product in products %}
+            {% set is_mine = (product.seller_contact == current_user.email) or (product.seller_name == current_user.full_name) %}
 
-                {% for product in products %}
+            <div class="product-card {{ 'is-sold' if product.status|lower == 'sold' }}"
+                 data-index="{{ loop.index0 }}"
+                 data-price="{{ product.price }}"
+                 data-status="{{ product.status|lower }}">
 
-                <div class="product-card">
+                <div class="product-image">
+                    {% if product.image_filename and (product.image_filename.startswith('http://') or product.image_filename.startswith('https://')) %}
+                        <img src="{{ product.image_filename }}" alt="{{ product.product_name }}" loading="lazy">
+                    {% elif product.image_filename %}
+                        <img src="{{ url_for('static', filename='uploads/' + product.image_filename) }}"
+                             alt="{{ product.product_name }}" loading="lazy">
+                    {% else %}
+                        <span aria-hidden="true">📦</span>
+                    {% endif %}
 
-                    <div class="product-image">
-                        {% if product.image_filename and (product.image_filename.startswith('http://') or product.image_filename.startswith('https://')) %}
-                            <img src="{{ product.image_filename }}"
-                                 alt="{{ product.product_name }}">
-                        {% elif product.image_filename %}
-                            <img src="{{ url_for('static', filename='uploads/' + product.image_filename) }}"
-                                 alt="{{ product.product_name }}">
-                        {% else %}
-                            📦
-                        {% endif %}
-                    </div>
-
-                    <div class="product-info">
-
-                        <span class="item-id">
-                            {{ product.item_id }}
-                        </span>
-
-                        <h3>{{ product.product_name }}</h3>
-                        <span class="availability-badge {{ product.status|lower }}">
-                            {{ product.status }}
-                        </span>
-
-                        <p>{{ product.description }}</p>
-
-                        <h4>₱{{ "%.2f"|format(product.price) }}</h4>
-
-                        <p>
-                            Seller: {{ product.seller_name }}
-                        </p>
-
-                        <p>
-                            Contact: {{ product.seller_contact }}
-                        </p>
-
-                        {% if product.status == "Available" %}
-                            <a href="{{ url_for('express_interest', item_id=product.item_id) }}"
-                               class="submit-button"
-                               style="display: inline-block; text-decoration: none; text-align: center;">
-                                I'm Interested
-                            </a>
-                        {% else %}
-                            <button class="submit-button" disabled
-                                    style="opacity: 0.6; cursor: not-allowed;">
-                                Sold Out
-                            </button>
-                        {% endif %}
-
-                    </div>
-
+                    {% if product.status|lower == 'sold' %}
+                        <span class="sold-overlay">SOLD</span>
+                    {% endif %}
                 </div>
 
-                {% endfor %}
+                <div class="product-info">
+                    <span class="item-id">{{ product.item_id }}</span>
 
-            {% else %}
+                    <h3>{{ product.product_name }}</h3>
 
-                <p>No products available yet.</p>
+                    <p class="description">{{ product.description }}</p>
 
-            {% endif %}
+                    <div class="price-row">
+                        <span class="price">₱{{ '{:,.2f}'.format(product.price) }}</span>
+                        <span class="availability-badge {{ product.status|lower }}">{{ product.status }}</span>
+                    </div>
 
+                    <p class="seller-line">Seller: {{ product.seller_name }}</p>
+
+                    {% if product.status == "Available" and not is_mine %}
+                        <a href="{{ url_for('express_interest', item_id=product.item_id) }}"
+                           class="submit-button">I'm Interested</a>
+                    {% elif is_mine %}
+                        <button class="submit-button" disabled>Your listing</button>
+                    {% else %}
+                        <button class="submit-button" disabled>Sold Out</button>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% endfor %}
         </div>
+
+        <p id="no-results" class="empty-state" {% if products %}hidden{% endif %}>
+            {% if products %}No matching products found.{% else %}No products available yet.{% endif %}
+        </p>
 
     </section>
 
     <script>
         const searchInput = document.getElementById("product-search");
         const searchButton = document.getElementById("search-button");
+        const availableOnly = document.getElementById("available-only");
+        const sortSelect = document.getElementById("sort-select");
         const productList = document.getElementById("product-list");
+        const noResults = document.getElementById("no-results");
 
-        function searchProducts() {
-            const searchValue = searchInput.value.toLowerCase().trim();
+        function applyFilters() {
+            const query = searchInput.value.toLowerCase().trim();
+            const cards = Array.from(productList.querySelectorAll(".product-card"));
+            if (cards.length === 0) return;
 
-            const productCards = productList.querySelectorAll(".product-card");
+            // sort
+            const mode = sortSelect.value;
+            cards.sort(function (a, b) {
+                if (mode === "price-asc") return a.dataset.price - b.dataset.price;
+                if (mode === "price-desc") return b.dataset.price - a.dataset.price;
+                return a.dataset.index - b.dataset.index;
+            }).forEach(function (card) { productList.appendChild(card); });
 
-            let foundProducts = 0;
+            // filter
+            let found = 0;
+            cards.forEach(function (card) {
+                const id = card.querySelector(".item-id").textContent.toLowerCase();
+                const name = card.querySelector("h3").textContent.toLowerCase();
+                const matches = id.includes(query) || name.includes(query);
+                const okStatus = !availableOnly.checked || card.dataset.status === "available";
 
-            productCards.forEach(function(card) {
-                const itemID = card.querySelector(".item-id").textContent.toLowerCase();
-                const productName = card.querySelector("h3").textContent.toLowerCase();
-
-                if (itemID.includes(searchValue) || productName.includes(searchValue)) {
-                    card.style.display = "";
-                    foundProducts++;
-                } else {
-                    card.style.display = "none";
-                }
+                card.hidden = !(matches && okStatus);
+                if (!card.hidden) found++;
             });
 
-            let noResults = document.getElementById("no-search-results");
-
-            if (noResults) {
-                noResults.remove();
-            }
-
-            if (foundProducts === 0 && searchValue !== "") {
-                noResults = document.createElement("p");
-                noResults.id = "no-search-results";
-                noResults.textContent = "No matching products found.";
-                productList.appendChild(noResults);
-            }
+            noResults.hidden = found !== 0;
         }
 
-        searchButton.addEventListener("click", searchProducts);
-
-        searchInput.addEventListener("keydown", function(event) {
-            if (event.key === "Enter") {
-                searchProducts();
-            }
+        searchButton.addEventListener("click", applyFilters);
+        searchInput.addEventListener("input", applyFilters);
+        availableOnly.addEventListener("change", applyFilters);
+        sortSelect.addEventListener("change", applyFilters);
+        searchInput.addEventListener("keydown", function (e) {
+            if (e.key === "Enter") applyFilters();
         });
     </script>
 </body>
