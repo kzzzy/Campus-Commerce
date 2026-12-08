@@ -452,4 +452,279 @@ def login():
         else:
             session.clear()
             session["user_email"] = user["email"]
-            flash(f"Welcome, {user['
+            flash(f"Welcome, {user['full_name']}!", "success")
+            return redirect(next_url or url_for("home"))
+
+    return render_template("login.html", email=email, next_url=next_url)
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    flash("You have been logged out.", "success")
+    return redirect(url_for("login"))
+
+
+@app.route("/")
+def home():
+
+    all_products = products.inorder()
+
+    return render_template(
+        "index.html",
+        products=all_products
+    )
+
+
+@app.route("/sell", methods=["GET", "POST"])
+def sell_item():
+
+    if request.method == "POST":
+
+        item_id = request.form.get("item_id", "").strip().upper()
+        product_name = request.form.get("product_name", "").strip()
+        description = request.form.get("description", "").strip()
+        seller_name = request.form.get("seller_name", "").strip()
+        seller_contact = request.form.get("seller_contact", "").strip()
+        price_text = request.form.get("price", "").strip()
+
+        image = request.files.get("product_image")
+        image_filename = None
+
+        # Check required fields
+        if not all([item_id, product_name, description,
+                    seller_name, seller_contact, price_text]):
+
+            flash("Please complete all required fields.", "error")
+            return redirect(url_for("sell_item"))
+
+        # Validate uploaded image
+        if image and image.filename:
+            if not allowed_file(image.filename):
+                flash(
+                    "Invalid image format. Please upload PNG, JPG, JPEG, or WEBP.",
+                    "error"
+                )
+                return redirect(url_for("sell_item"))
+
+        # Validate price
+        try:
+            price = float(price_text)
+
+            if price < 0:
+                flash("Price cannot be negative.", "error")
+                return redirect(url_for("sell_item"))
+
+        except ValueError:
+            flash("Please enter a valid price.", "error")
+            return redirect(url_for("sell_item"))
+
+        # Insert product into BST
+        success = products.insert(
+            item_id,
+            product_name,
+            description,
+            price,
+            seller_name,
+            seller_contact,
+            image_filename,
+            current_user()["email"]
+        )
+
+        if success:
+
+            # Save uploaded image to Cloudinary (or local UPLOAD_FOLDER fallback)
+            if image and image.filename:
+                saved_image, _ = save_listing_image(image, upload_folder=UPLOAD_FOLDER)
+                if saved_image:
+                    product = products.search(item_id)
+                    product.image_filename = saved_image
+
+            save_data()
+            flash("Product successfully added!", "success")
+
+        else:
+            flash(
+                "Item ID already exists. Please use another ID.",
+                "error"
+            )
+
+        return redirect(url_for("sell_item"))
+
+    return render_template("sell_item.html")
+
+
+@app.route("/interest/<item_id>", methods=["GET", "POST"])
+def express_interest(item_id):
+
+    item_id = item_id.upper()
+
+    # Check if the product exists in the BST
+    product = products.search(item_id)
+
+    if product is None:
+        flash("Product not found.", "error")
+        return redirect(url_for("home"))
+
+    if product.status == "Sold":
+        flash("This product is already sold.", "error")
+        return redirect(url_for("home"))
+
+    if request.method == "POST":
+
+        buyer_name = request.form.get("buyer_name", "").strip()
+        buyer_contact = request.form.get("buyer_contact", "").strip()
+        if not buyer_name or not buyer_contact:
+            flash("Please complete all required fields.", "error")
+            return redirect(url_for("express_interest", item_id=item_id))
+
+        # Add the buyer inquiry to this product's queue
+        product.inquiries.enqueue(
+            item_id,
+            buyer_name,
+            buyer_contact,
+            current_user()["email"]
+        )
+
+        buyer_email = current_user()["email"]
+        save_data()
+
+        if product.seller_email:
+            if send_new_inquiry_email(
+                product.seller_email,
+                product.seller_name,
+                buyer_name,
+                buyer_contact,
+                buyer_email,
+                product,
+            ):
+                flash(
+                    "Your interest has been submitted and the seller has been notified!",
+                    "success",
+                )
+            else:
+                flash(
+                    "Your interest has been submitted! (Seller email notification could not be delivered.)",
+                    "success",
+                )
+        else:
+            flash("Your interest has been submitted successfully!", "success")
+
+        return redirect(url_for("home"))
+
+    return render_template("interest.html", product=product, user=current_user())
+
+
+@app.route("/dashboard")
+def seller_dashboard():
+
+    user = current_user()
+
+    # Sellers only see (and manage) their own listings
+    all_products = [
+        product for product in products.inorder()
+        if owns_listing(product, user)
+    ]
+
+    return render_template(
+        "dashboard.html",
+        products=all_products
+    )
+
+
+@app.route("/process/<item_id>", methods=["POST"])
+def process_inquiry(item_id):
+    item_id = item_id.upper()
+
+    # Find the product in the BST
+    product = products.search(item_id)
+
+    if product is None:
+        flash("Product not found.", "error")
+        return redirect(url_for("seller_dashboard"))
+
+    if not owns_listing(product, current_user()):
+        flash("You can only manage your own listings.", "error")
+        return redirect(url_for("seller_dashboard"))
+
+    # Remove the oldest inquiry from the Queue
+    processed_inquiry = product.inquiries.dequeue()
+
+    if processed_inquiry is None:
+        flash("There are no inquiries to process.", "error")
+    else:
+        save_data()
+
+        # Automatically email the buyer that the inquiry was processed
+        if not processed_inquiry.buyer_email:
+            flash(
+                f"Inquiry from {processed_inquiry.buyer_name} has been "
+                f"processed! (No email on file, so no notification was sent.)",
+                "success"
+            )
+
+        elif send_inquiry_processed_email(
+                processed_inquiry.buyer_email,
+                processed_inquiry.buyer_name,
+                product):
+            flash(
+                f"Inquiry from {processed_inquiry.buyer_name} has been "
+                f"processed! A notification email was sent to the buyer.",
+                "success"
+            )
+
+        else:
+            flash(
+                f"Inquiry from {processed_inquiry.buyer_name} has been "
+                f"processed, but the notification email could not be sent. "
+                f"Please contact the buyer directly: "
+                f"{processed_inquiry.buyer_contact}",
+                "error"
+            )
+
+    return redirect(url_for("seller_dashboard"))
+
+
+@app.route("/mark_sold/<item_id>", methods=["POST"])
+def mark_sold(item_id):
+    item_id = item_id.upper()
+    product = products.search(item_id)
+
+    if product is None:
+        flash("Product not found.", "error")
+        return redirect(url_for("seller_dashboard"))
+
+    if not owns_listing(product, current_user()):
+        flash("You can only manage your own listings.", "error")
+        return redirect(url_for("seller_dashboard"))
+
+    if product.status == "Sold":
+        flash("This product is already marked as sold.", "error")
+    else:
+        product.status = "Sold"
+        save_data()
+        flash(f"{product.product_name} has been marked as sold!", "success")
+
+    return redirect(url_for("seller_dashboard"))
+
+
+@app.route("/delete/<item_id>", methods=["POST"])
+def delete_product(item_id):
+    item_id = item_id.upper()
+
+    product = products.search(item_id)
+
+    if product is None:
+        flash("Product not found.", "error")
+    elif not owns_listing(product, current_user()):
+        flash("You can only manage your own listings.", "error")
+    else:
+        products.delete(item_id)
+        save_data()
+        flash("Product successfully deleted!", "success")
+
+    return redirect(url_for("seller_dashboard"))
+
+
+if __name__ == "__main__":
+    app.run(debug=True, use_reloader=False)
