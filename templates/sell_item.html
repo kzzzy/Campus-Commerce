@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -13,18 +12,8 @@
 
 <body>
 
-    <!-- NAVIGATION BAR -->
-    <header class="navbar">
-        <div class="logo">Campus<span>Commerce</span></div>
+    {% include "_navbar.html" %}
 
-        <nav>
-            <a href="/">Home</a>
-            <a href="/#products">Browse Products</a>
-            {% include "_user_menu.html" %}
-        </nav>
-    </header>
-
-    <!-- SELL ITEM FORM -->
     <section class="sell-section">
 
         <div class="sell-container">
@@ -33,68 +22,90 @@
 
             <p class="form-description">
                 Share your products with fellow students and members
-                of the campus community.
+                of the campus community. Fields marked <span class="req">*</span> are required.
             </p>
-{% with messages = get_flashed_messages(with_categories=true) %}
-    {% if messages %}
-        {% for category, message in messages %}
-            <div class="flash-message {{ category }}">
-                {{ message }}
-            </div>
-        {% endfor %}
-    {% endif %}
-{% endwith %}
 
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="flash-message {{ category }}" role="status">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
 
-<form id="sell-form" method="POST"
-      action="{{ url_for('sell_item') }}"
-      enctype="multipart/form-data">
+            <form id="sell-form" method="POST"
+                  action="{{ url_for('sell_item') }}"
+                  enctype="multipart/form-data">
 
-    <h2>Product Information</h2>
+                <h2>Product Information</h2>
 
-    <label for="item_id">Item ID</label>
-    <input type="text" id="item_id" name="item_id"
-           placeholder="Example: B101" required>
+                <label for="item_id">Item ID <span class="req">*</span></label>
+                <input type="text" id="item_id" name="item_id"
+                       placeholder="Example: B101"
+                       maxlength="10"
+                       pattern="[A-Za-z0-9\-]+"
+                       title="Letters, numbers, and dashes only"
+                       required>
+                <p class="form-hint">Letters and numbers only. Each Item ID must be unique.</p>
 
-    <label for="product_name">Product Name</label>
-    <input type="text" id="product_name" name="product_name"
-           placeholder="Enter product name" required>
+                <label for="product_name">Product Name <span class="req">*</span></label>
+                <input type="text" id="product_name" name="product_name"
+                       placeholder="Enter product name" maxlength="100" required>
 
-    <label for="description">Product Description</label>
-    <textarea id="description" name="description"
-              placeholder="Describe your product"
-              required></textarea>
-              <label for="product_image">Product Image</label>
-<input type="file" id="product_image" name="product_image"
-       accept="image/png, image/jpeg, image/webp">
+                <label for="description">Product Description <span class="req">*</span></label>
+                <textarea id="description" name="description"
+                          placeholder="Describe your product"
+                          required></textarea>
 
-    <label for="price">Price (₱)</label>
-    <input type="number" id="price" name="price"
-           placeholder="Enter price"
-           min="0" step="0.01" required>
+                <label for="product_image">Product Image</label>
+                <input type="file" id="product_image" name="product_image"
+                       accept="image/png, image/jpeg, image/webp">
+                <img id="image-preview" class="image-preview" alt="Selected image preview" hidden>
 
-    <h2>Seller Information</h2>
+                <label for="price">Price <span class="req">*</span></label>
+                <div class="input-prefix">
+                    <span aria-hidden="true">₱</span>
+                    <input type="number" id="price" name="price"
+                           placeholder="0.00"
+                           min="0" step="0.01" inputmode="decimal" required>
+                </div>
 
-    <label for="seller_name">Seller Name</label>
-    <input type="text" id="seller_name" name="seller_name"
-           placeholder="Enter your name"
-           value="{{ current_user.full_name }}" required>
+                <h2>Seller Information</h2>
 
-    <label for="seller_contact">Contact Information</label>
-    <input type="text" id="seller_contact" name="seller_contact"
-           placeholder="Facebook profile link or email"
-           required>
+                <label for="seller_name">Seller Name <span class="req">*</span></label>
+                <input type="text" id="seller_name" name="seller_name"
+                       placeholder="Enter your name"
+                       value="{{ current_user.full_name }}" required>
 
-    <button type="submit" class="submit-button">
-        Submit Product
-    </button>
+                <label for="seller_contact">Contact Information <span class="req">*</span></label>
+                <input type="text" id="seller_contact" name="seller_contact"
+                       placeholder="Facebook profile link or email"
+                       required>
 
-</form>
+                <div class="form-actions">
+                    <a href="/" class="cancel-button">Cancel</a>
+                    <button type="submit" class="submit-button">Submit Product</button>
+                </div>
 
+            </form>
 
         </div>
 
     </section>
+
+    <script>
+        const imageInput = document.getElementById("product_image");
+        const preview = document.getElementById("image-preview");
+
+        imageInput.addEventListener("change", function () {
+            const file = imageInput.files[0];
+            if (!file) { preview.hidden = true; return; }
+            preview.src = URL.createObjectURL(file);
+            preview.hidden = false;
+        });
+    </script>
 
 </body>
 </html>
