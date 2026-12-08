@@ -15,20 +15,54 @@
     {% include "_navbar.html" %}
 
     <!-- HERO SECTION -->
+    {% set available_products = products|selectattr('status', 'equalto', 'Available')|list %}
+    {% set featured = available_products|first %}
+
     <section class="hero">
-        <h1>
-            Find What You Need.<br>
-            Sell What You Don't.
-        </h1>
+        <div class="hero-inner {{ '' if featured else 'no-feature' }}">
 
-        <p>
-            Your campus-based buy-and-sell marketplace.
-            Connect with fellow students and find what you need.
-        </p>
+            <div class="hero-copy">
+                <h1>
+                    Find what you need.<br>
+                    Sell what you don't.
+                </h1>
 
-        <div class="hero-buttons">
-            <a href="#products" class="browse-button">Browse Products</a>
-            <a href="/sell" class="sell-button">Sell an Item</a>
+                <p>
+                    Your campus-based buy-and-sell marketplace.
+                    Connect with fellow students and find what you need.
+                </p>
+
+                <div class="hero-buttons">
+                    <a href="#products" class="sell-button">Browse products</a>
+                    <a href="/sell" class="browse-button">Sell an item</a>
+                </div>
+
+                <ul class="hero-stats">
+                    <li><strong>{{ products|length }}</strong> listings</li>
+                    <li><strong>{{ available_products|length }}</strong> available now</li>
+                </ul>
+            </div>
+
+            {% if featured %}
+            <a href="#products" class="hero-feature">
+                <div class="feature-image">
+                    {% if featured.image_filename and (featured.image_filename.startswith('http://') or featured.image_filename.startswith('https://')) %}
+                        <img src="{{ featured.image_filename }}" alt="{{ featured.product_name }}">
+                    {% elif featured.image_filename %}
+                        <img src="{{ url_for('static', filename='uploads/' + featured.image_filename) }}"
+                             alt="{{ featured.product_name }}">
+                    {% else %}
+                        <span aria-hidden="true">📦</span>
+                    {% endif %}
+                </div>
+                <div class="feature-caption">
+                    <p class="feature-label">Available now</p>
+                    <h3>{{ featured.product_name }}</h3>
+                    <p class="feature-price">₱{{ '{:,.2f}'.format(featured.price) }}</p>
+                </div>
+            </a>
+            {% endif %}
+
         </div>
     </section>
 
@@ -94,9 +128,8 @@
                         <span aria-hidden="true">📦</span>
                     {% endif %}
 
-                    {% if product.status|lower == 'sold' %}
-                        <span class="sold-overlay">SOLD</span>
-                    {% endif %}
+                    <span class="price-tag">₱{{ '{:,.2f}'.format(product.price) }}</span>
+                    <span class="availability-badge badge-corner {{ product.status|lower }}">{{ product.status }}</span>
                 </div>
 
                 <div class="product-info">
@@ -105,11 +138,6 @@
                     <h3>{{ product.product_name }}</h3>
 
                     <p class="description">{{ product.description }}</p>
-
-                    <div class="price-row">
-                        <span class="price">₱{{ '{:,.2f}'.format(product.price) }}</span>
-                        <span class="availability-badge {{ product.status|lower }}">{{ product.status }}</span>
-                    </div>
 
                     <p class="seller-line">Seller: {{ product.seller_name }}</p>
 
@@ -132,6 +160,10 @@
         </p>
 
     </section>
+
+    <footer class="site-footer">
+        <strong>CampusCommerce</strong> &nbsp;|&nbsp; A marketplace for the Cavite State University community
+    </footer>
 
     <script>
         const searchInput = document.getElementById("product-search");
