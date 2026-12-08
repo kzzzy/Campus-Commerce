@@ -6,7 +6,6 @@ from flask import (Flask, render_template, request, redirect, url_for,  # pyrigh
                    flash, session)
 from itsdangerous import (URLSafeTimedSerializer, BadSignature,  # pyright: ignore[reportMissingImports]
                           SignatureExpired)
-from werkzeug.utils import secure_filename  # pyright: ignore[reportMissingImports]
 import uuid
 
 from bst import BinarySearchTree
@@ -18,6 +17,10 @@ from users import (UserStore, normalize_email, is_cvsu_email,
 from mailer import send_verification_email, send_inquiry_processed_email, send_new_inquiry_email
 
 app = Flask(__name__)
+from db import init_db, fetch_users, replace_users, fetch_products, replace_products
+from storage import save_listing_image
+
+init_db()
 
 
 def load_secret_key():
@@ -52,10 +55,10 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 VERIFY_LINK_MAX_AGE = 24 * 60 * 60
 verify_serializer = URLSafeTimedSerializer(app.secret_key, salt="verify-email")
 
-# Registered accounts (stored in users.json)
+# Registered accounts
 users = UserStore(os.path.join(app.root_path, "users.json"))
 
-# Product data file (stored in data.json)
+# Product data file (local fallback / backup)
 DATA_PATH = os.path.join(app.root_path, "data.json")
 
 # Product image upload settings
@@ -63,14 +66,35 @@ UPLOAD_FOLDER = os.path.join(app.root_path, "static", "uploads")
 ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+
+
 def allowed_file(filename):
     return (
         "." in filename
         and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
     )
 
+
+def _get_users_dict():
+    if hasattr(users, "users") and isinstance(users.users, dict):
+        return users.users
+    if hasattr(users, "to_dict") and callable(users.to_dict):
+        data = users.to_dict()
+        if isinstance(data, dict):
+            return data
+    return None
+
+
+def sync_users_to_db():
+    users_dict = _get_users_dict()
+    if users_dict is not None:
+        replace_users(users_dict)
+
+
 # Create the product BST
 products = BinarySearchTree()
+
+
 def save_data():
     all_products = products.inorder()
 
@@ -94,22 +118,36 @@ def save_data():
                     "item_id": inquiry.item_id,
                     "buyer_name": inquiry.buyer_name,
                     "buyer_contact": inquiry.buyer_contact,
-                    "buyer_email": inquiry.buyer_email
+                    "buyer_email": inquiry.buyer_email,
                 }
                 for inquiry in inquiries
-            ]
+            ],
         }
 
         data.append(product_data)
 
+    replace_products(data)
+    sync_users_to_db()
+
     with open(DATA_PATH, "w", encoding="utf-8") as file:
         json.dump(data, file, indent=4)
-def load_data():
-    if not os.path.exists(DATA_PATH):
-        return
 
-    with open(DATA_PATH, "r", encoding="utf-8-sig") as file:
-        data = json.load(file)
+
+def load_data():
+    db_users = fetch_users()
+    if db_users:
+        users_dict = _get_users_dict()
+        if users_dict is not None:
+            users_dict.update(db_users)
+
+    db_products = fetch_products()
+    if db_products:
+        data = db_products
+    else:
+        if not os.path.exists(DATA_PATH):
+            return
+        with open(DATA_PATH, "r", encoding="utf-8-sig") as file:
+            data = json.load(file)
 
     for item in data:
         products.insert(
@@ -120,7 +158,7 @@ def load_data():
             item["seller_name"],
             item["seller_contact"],
             item.get("image_filename"),
-            item.get("seller_email")
+            item.get("seller_email"),
         )
 
         product = products.search(item["item_id"])
@@ -128,11 +166,13 @@ def load_data():
 
         for inquiry in item.get("inquiries", []):
             product.inquiries.enqueue(
-                inquiry["item_id"],
-                inquiry["buyer_name"],
-                inquiry["buyer_contact"],
-                inquiry.get("buyer_email")
+                inquiry.get("item_id", item["item_id"]),
+                inquiry.get("buyer_name", ""),
+                inquiry.get("buyer_contact", ""),
+                inquiry.get("buyer_email", ""),
             )
+
+
 load_data()
 
 # Separate inquiry queue for each product
@@ -289,6 +329,8 @@ def signup():
 
                 return redirect(url_for("login"))
 
+            sync_users_to_db()
+
             if send_verification(user):
                 flash(
                     f"Account created! We sent a verification link to "
@@ -338,6 +380,7 @@ def verify_email(token):
         flash("Your email is already verified. You can log in.", "success")
     else:
         users.mark_verified(email)
+        sync_users_to_db()
         flash("Email verified! You can now log in.", "success")
 
     return redirect(url_for("login"))
@@ -479,16 +522,12 @@ def sell_item():
 
         if success:
 
-            # Save uploaded image
+            # Save uploaded image to Cloudinary (or local UPLOAD_FOLDER fallback)
             if image and image.filename:
-                original_filename = secure_filename(image.filename)
-                extension = original_filename.rsplit(".", 1)[1].lower()
-
-                image_filename = f"{uuid.uuid4().hex}.{extension}"
-                image.save(os.path.join(UPLOAD_FOLDER, image_filename))
-
-                product = products.search(item_id)
-                product.image_filename = image_filename
+                saved_image, _ = save_listing_image(image, upload_folder=UPLOAD_FOLDER)
+                if saved_image:
+                    product = products.search(item_id)
+                    product.image_filename = saved_image
 
             save_data()
             flash("Product successfully added!", "success")
@@ -502,6 +541,7 @@ def sell_item():
         return redirect(url_for("sell_item"))
 
     return render_template("sell_item.html")
+
 
 @app.route("/interest/<item_id>", methods=["GET", "POST"])
 def express_interest(item_id):
@@ -563,6 +603,7 @@ def express_interest(item_id):
 
     return render_template("interest.html", product=product, user=current_user())
 
+
 @app.route("/dashboard")
 def seller_dashboard():
 
@@ -578,6 +619,7 @@ def seller_dashboard():
         "dashboard.html",
         products=all_products
     )
+
 
 @app.route("/process/<item_id>", methods=["POST"])
 def process_inquiry(item_id):
@@ -630,6 +672,8 @@ def process_inquiry(item_id):
             )
 
     return redirect(url_for("seller_dashboard"))
+
+
 @app.route("/mark_sold/<item_id>", methods=["POST"])
 def mark_sold(item_id):
     item_id = item_id.upper()
@@ -652,6 +696,7 @@ def mark_sold(item_id):
 
     return redirect(url_for("seller_dashboard"))
 
+
 @app.route("/delete/<item_id>", methods=["POST"])
 def delete_product(item_id):
     item_id = item_id.upper()
@@ -668,5 +713,7 @@ def delete_product(item_id):
         flash("Product successfully deleted!", "success")
 
     return redirect(url_for("seller_dashboard"))
+
+
 if __name__ == "__main__":
     app.run(debug=True, use_reloader=False)
