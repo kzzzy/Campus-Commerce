@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Log In | Campus Commerce</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 
 <body>
@@ -13,33 +15,34 @@
     <header class="navbar">
         <div class="logo">Campus<span>Commerce</span></div>
 
-        <nav class="nav-links">
-            <a href="{{ url_for('login') }}" class="active">Log In</a>
+        <nav>
             <a href="{{ url_for('signup') }}">Sign Up</a>
         </nav>
     </header>
 
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% if messages %}
-            <div class="flash-wrapper">
-                {% for category, message in messages %}
-                    <div class="flash-message {{ category }}">
-                        {{ message }}
-                    </div>
-                {% endfor %}
-            </div>
-        {% endif %}
-    {% endwith %}
-
     <section class="sell-section">
+
         <div class="sell-container">
+
             <h1>Log In</h1>
+
             <p class="form-description">
                 Campus Commerce is open to CvSU students, faculty, and staff.
                 Log in with your CvSU email to continue.
             </p>
 
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="flash-message {{ category }}">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
             <form method="POST" action="{{ url_for('login') }}">
+
                 {% if next_url %}
                     <input type="hidden" name="next" value="{{ next_url }}">
                 {% endif %}
@@ -61,7 +64,10 @@
                        autocomplete="current-password"
                        required>
 
-                <button type="submit" class="submit-button">Log In</button>
+                <button type="submit" class="submit-button">
+                    Log In
+                </button>
+
             </form>
 
             <p class="auth-links">
@@ -72,9 +78,10 @@
                     Resend verification email
                 </a>
             </p>
+
         </div>
+
     </section>
 
 </body>
-
 </html>
